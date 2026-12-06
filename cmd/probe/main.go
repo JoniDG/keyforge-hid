@@ -1,31 +1,3 @@
-// Command probe lists HID devices visible to the host. With -stream
-// it opens the first recognized device's input interfaces and dumps
-// activity until interrupted.
-//
-// Default mode with -events: opens every interface declared by the
-// device's registry entry in parallel and emits decoded
-// protocol.InputEvent JSON lines (keyboard + encoder, merged into one
-// output stream).
-//
-// Single-interface mode (with -usage or -path): opens just that one
-// interface — hex dump by default, JSON events with -events. Useful
-// for debugging unrecognized layouts.
-//
-// Paint mode (-paint) sets input LEDs through hid.Source.PaintInputs,
-// the same call keyforge-core uses.
-//
-// Vendor mode (-vendor-slots, -vendor-slot, -vendor-effect,
-// -vendor-color, -provision, -factory-layout) talks to the recognized
-// device's vendor-specific interface instead: it reads or rewrites the
-// input slots, or changes the lighting. It does not need sudo on macOS.
-//
-// Probe asks the platform to seize HID devices by default so the OS
-// stops receiving their reports in parallel; pass -shared to keep
-// the legacy behavior (e.g. to verify that a keypad's keystrokes
-// reach the OS in parallel with our decoder).
-//
-// This is a development helper for KeyForge phase 1; not part of the
-// production binaries.
 package main
 
 import (

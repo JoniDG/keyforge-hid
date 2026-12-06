@@ -1,9 +1,3 @@
-// Package hid is the public entry point to keyforge-hid. It discovers the
-// HID keypad the built-in registry recognizes and streams its decoded
-// input reports as protocol.InputEvent values, wrapping the enumeration /
-// identification / decoding pipeline that lives under internal/ so other
-// modules (notably keyforge-core) can consume hardware events without
-// reaching into internal packages.
 package hid
 
 import (
