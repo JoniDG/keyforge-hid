@@ -1,11 +1,3 @@
-// Package vendor drives the reference keypad's vendor-specific HID
-// interface (UsagePage 0xFF00): the command/response channel the
-// manufacturer's configurator uses to remap inputs and set the RGB.
-//
-// The wire format is documented in docs/hid-device-keyforge-keypad.md
-// §4.3. Every packet is built here from a fixed set of commands; the
-// destructive ones (factory reset, bootloader entry) are deliberately
-// not implemented, and no raw-send escape hatch is exported.
 package vendor
 
 import (
