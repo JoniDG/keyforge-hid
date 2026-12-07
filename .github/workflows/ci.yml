@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Weekly run: catches newly published vulnerabilities and scans the whole
+  # git history for secrets even when nothing is being merged.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,13 +19,16 @@ jobs:
     name: Test (Go)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
         with:
-          go-version: '1.24'
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
           cache: true
+      # mingw lets govulncheck load the cgo code behind `//go:build windows`.
       - name: Install hidapi build deps
-        run: sudo apt-get update && sudo apt-get install -y libhidapi-dev libudev-dev
+        run: sudo apt-get update && sudo apt-get install -y libhidapi-dev libudev-dev gcc-mingw-w64-x86-64
       - name: Build
         run: go build ./...
       - name: Run tests
@@ -36,20 +44,83 @@ jobs:
           coverage=$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')
           echo "Coverage: ${coverage}%"
           awk -v c="$coverage" 'BEGIN { if (c+0 < 95) { print "::error::Coverage "c"% is below the 95% minimum"; exit 1 } }'
+      # setup-go pins GOTOOLCHAIN=local, but recent govulncheck releases need a
+      # newer Go than go.mod. auto builds only the tool with that newer Go; the
+      # scans below still use the go.mod toolchain and report its stdlib.
+      - name: Install govulncheck
+        run: GOTOOLCHAIN=auto go install golang.org/x/vuln/cmd/govulncheck@latest
+      - name: govulncheck (linux)
+        run: govulncheck ./...
+      # govulncheck only analyzes the files selected by the target's build
+      # tags, so the Windows-only code needs its own pass. darwin files stay
+      # unanalyzed: cgo against the macOS SDK needs a macOS runner.
+      - name: govulncheck (windows)
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: "1"
+          CC: x86_64-w64-mingw32-gcc
+        run: govulncheck ./...
 
   lint:
     name: Lint (golangci-lint)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
         with:
-          go-version: '1.24'
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
           cache: true
       - name: Install hidapi build deps
         run: sudo apt-get update && sudo apt-get install -y libhidapi-dev libudev-dev
       # Always the latest release; `make lint` fails locally when the installed
       # one falls behind it, so both run the same version.
-      - uses: golangci/golangci-lint-action@v8
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: latest
+
+  secrets:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # On push and pull_request it scans only the new commits; on schedule
+      # and workflow_dispatch it scans the full history.
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+
+  codeql:
+    name: CodeQL (Go)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: go
+          build-mode: manual
+      - name: Install hidapi build deps
+        run: sudo apt-get update && sudo apt-get install -y libhidapi-dev libudev-dev
+      - name: Build
+        run: go build ./...
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:go

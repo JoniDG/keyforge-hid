@@ -76,12 +76,14 @@ make lint-install  # instala la última release de golangci-lint en $(go env GOP
 make probe    # corre cmd/probe (detecta y prints eventos)
 ```
 
-CI corre en Linux, así que nada compila los archivos `//go:build windows`. Después de tocarlos, verificarlos desde macOS con `mingw-w64` (`brew install mingw-w64`):
+CI corre en Linux: build, tests y lint no ven los archivos `//go:build windows` (solo `govulncheck` los carga, con mingw). Después de tocarlos, verificarlos desde macOS con `mingw-w64` (`brew install mingw-w64`):
 
 ```bash
 export CC=x86_64-w64-mingw32-gcc CGO_ENABLED=1 GOOS=windows GOARCH=amd64  # en una subshell o terminal aparte
 go build ./... && go vet ./... && "$(go env GOPATH)/bin/golangci-lint" run ./...
 ```
+
+Checks de seguridad en CI (`.github/workflows/ci.yml`, también semanal y manual): `govulncheck` para linux y windows en el job Test, gitleaks en el job `secrets` (historial completo en las corridas semanal/manual), CodeQL para Go (solo los archivos de linux). GitHub desactiva el `schedule` tras 60 días sin actividad en el repo; se reactiva desde la pestaña Actions. La versión de Go de la CI sale de `go.mod`. Dependabot semanal para `gomod` y `github-actions` (`.github/dependabot.yml`). Las actions de terceros van pineadas por SHA. Para auditar local: `govulncheck ./...` (y con las variables de mingw de arriba para windows).
 
 `probe` también habla con la interface vendor (provisionar, leer/escribir slots, efecto, color, `-paint`); los flags están en `cmd/probe/doc.go`. Los cambios vendor persisten en el keypad.
 
